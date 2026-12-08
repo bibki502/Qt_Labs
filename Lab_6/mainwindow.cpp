@@ -1,0 +1,91 @@
+#include "mainwindow.h"
+#include "diagramscene.h"
+
+#include <QAction>
+#include <QActionGroup>
+#include <QGraphicsView>
+#include <QPainter>
+#include <QStatusBar>
+#include <QToolBar>
+
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
+    setWindowTitle("ЛР 6 — Построитель UML-диаграмм и блок-схем");
+    resize(1050, 720);
+
+    scene = new DiagramScene(this);
+    view = new QGraphicsView(scene, this);
+    view->setRenderHint(QPainter::Antialiasing, true);
+    view->setDragMode(QGraphicsView::RubberBandDrag);
+    setCentralWidget(view);
+
+    QToolBar *umlBar = addToolBar("UML и стрелки");
+
+    QActionGroup *modeGroup = new QActionGroup(this);
+    modeGroup->setExclusive(true);
+
+    QAction *selectAct = umlBar->addAction("Выбор");
+    selectAct->setCheckable(true);
+    selectAct->setChecked(true);
+    modeGroup->addAction(selectAct);
+    connect(selectAct, &QAction::triggered, this, [this]() {
+        scene->setSelectMode();
+        view->setDragMode(QGraphicsView::RubberBandDrag);
+    });
+
+    umlBar->addSeparator();
+
+    QAction *addClassAct = umlBar->addAction("+ UML Класс");
+    connect(addClassAct, &QAction::triggered, this, [this, selectAct]() {
+        selectAct->trigger();
+        double offset = (spawnCounter % 8) * 30.0;
+        spawnCounter++;
+        scene->addUmlClass(QPointF(180 + offset, 140 + offset),
+                           QString("Class%1").arg(spawnCounter));
+    });
+
+    umlBar->addSeparator();
+
+    auto addArrowMode = [&](const QString &title, ArrowType type) {
+        QAction *act = umlBar->addAction(title);
+        act->setCheckable(true);
+        modeGroup->addAction(act);
+        connect(act, &QAction::triggered, this, [this, type]() {
+            scene->setConnectMode(type);
+            view->setDragMode(QGraphicsView::NoDrag);
+        });
+    };
+
+    addArrowMode("Стрелка / Ассоциация (→)", ArrowType::Association);
+    addArrowMode("Наследование (▷)", ArrowType::Inheritance);
+    addArrowMode("Композиция (◆)", ArrowType::Composition);
+
+    umlBar->addSeparator();
+
+    QAction *delAct = umlBar->addAction("Удалить");
+    connect(delAct, &QAction::triggered, scene, &DiagramScene::deleteSelected);
+
+    QAction *clearAct = umlBar->addAction("Очистить");
+    connect(clearAct, &QAction::triggered, scene, &DiagramScene::clearAll);
+
+    // Вторая панель — фигуры блок-схемы
+    addToolBarBreak();
+    QToolBar *flowBar = addToolBar("Блок-схема");
+
+    auto addFlowAction = [&](const QString &title, FlowBlockType type) {
+        QAction *act = flowBar->addAction(title);
+        connect(act, &QAction::triggered, this, [this, selectAct, type]() {
+            selectAct->trigger();
+            double offset = (spawnCounter % 8) * 30.0;
+            spawnCounter++;
+            scene->addFlowBlock(QPointF(220 + offset, 180 + offset), type);
+        });
+    };
+
+    addFlowAction("+ Начало/Конец", FlowBlockType::StartEnd);
+    addFlowAction("+ Действие", FlowBlockType::Process);
+    addFlowAction("+ Условие", FlowBlockType::Decision);
+    addFlowAction("+ Ввод/Вывод", FlowBlockType::InputOutput);
+
+    statusBar()->showMessage(
+        "Двойной клик — редактировать элемент | Delete — удалить | Стрелки соединяют любые UML и блоки блок-схем");
+}
